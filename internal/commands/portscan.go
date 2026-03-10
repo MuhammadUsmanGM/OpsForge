@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"devtool/cmd"
@@ -72,6 +73,26 @@ func runPortScan(args []string) error {
 	var openPorts []int
 	var wg sync.WaitGroup
 	timeoutDur := time.Duration(*timeout) * time.Millisecond
+	totalPorts := endPort - startPort + 1
+	var scanned int64
+
+	// Progress reporter
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				fmt.Printf("\rScanning... %d/%d ports completed\n", totalPorts, totalPorts)
+				return
+			case <-ticker.C:
+				cur := atomic.LoadInt64(&scanned)
+				pct := float64(cur) / float64(totalPorts) * 100
+				fmt.Printf("\rScanning... %d/%d (%.0f%%)", cur, totalPorts, pct)
+			}
+		}
+	}()
 
 	for port := startPort; port <= endPort; port++ {
 		wg.Add(1)
@@ -79,6 +100,7 @@ func runPortScan(args []string) error {
 		go func(p int) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer atomic.AddInt64(&scanned, 1)
 
 			addr := net.JoinHostPort(host, strconv.Itoa(p))
 			conn, err := net.DialTimeout("tcp", addr, timeoutDur)
@@ -93,6 +115,7 @@ func runPortScan(args []string) error {
 		}(port)
 	}
 	wg.Wait()
+	close(done)
 
 	if len(openPorts) == 0 {
 		fmt.Println("No open ports found.")

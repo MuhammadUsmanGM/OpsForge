@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 )
 
 type Command struct {
@@ -54,8 +55,13 @@ func printHelp() {
 	fmt.Println("Usage: devtool <command> [arguments]")
 	fmt.Println()
 	fmt.Println("Commands:")
-	for _, c := range commands {
-		fmt.Printf("  %-15s %s\n", c.Name, c.Description)
+	names := make([]string, 0, len(commands))
+	for name := range commands {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Printf("  %-15s %s\n", name, commands[name].Description)
 	}
 	fmt.Println()
 	fmt.Println("Use \"devtool <command> --help\" for more information about a command.")
