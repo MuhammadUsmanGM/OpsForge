@@ -1,8 +1,8 @@
 package main
 
 import (
-	"devtool/cmd"
-	_ "devtool/internal/commands"
+	"github.com/MuhammadUsmanGM/OpsForge/cmd"
+	_ "github.com/MuhammadUsmanGM/OpsForge/internal/commands"
 )
 
 func main() {

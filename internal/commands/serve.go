@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"devtool/cmd"
-	"devtool/internal/config"
-	"devtool/internal/metrics"
-	"devtool/internal/terminal"
+	"github.com/MuhammadUsmanGM/OpsForge/cmd"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/config"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/metrics"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/terminal"
 )
 
 func init() {
@@ -161,7 +161,7 @@ func (srv *APIServer) rootHandler(w http.ResponseWriter, r *http.Request) {
 			"GET  /api/v1/cert-expiry?host=example.com&port=443",
 			"GET  /api/v1/dns-check?domain=example.com",
 		},
-		"documentation": "https://github.com/user/devtool",
+		"documentation": "https://github.com/MuhammadUsmanGM/OpsForge",
 	}
 
 	w.Header().Set("Content-Type", "application/json")

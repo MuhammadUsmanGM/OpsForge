@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/template"
 
-	"devtool/cmd"
+	"github.com/MuhammadUsmanGM/OpsForge/cmd"
 )
 
 func init() {

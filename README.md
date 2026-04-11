@@ -1,11 +1,7 @@
+# DevTool - DevOps CLI Toolkit
 
-
-
-#
- DevTool - DevOps CLI Toolkit
-
-[![CI](https://github.com/user/devtool/actions/workflows/ci.yml/badge.svg)](https://github.com/user/devtool/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/user/devtool)](https://goreportcard.com/report/github.com/user/devtool)
+[![CI](https://github.com/MuhammadUsmanGM/OpsForge/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadUsmanGM/OpsForge/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/MuhammadUsmanGM/OpsForge)](https://goreportcard.com/report/github.com/MuhammadUsmanGM/OpsForge)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.21+-00ADD8.svg)](go.mod)
 
@@ -40,15 +36,15 @@
 
 **From source:**
 ```bash
-go install github.com/user/devtool@latest
+go install github.com/MuhammadUsmanGM/OpsForge@latest
 ```
 
 **From release:**
-Download pre-built binaries from [Releases](https://github.com/user/devtool/releases)
+Download pre-built binaries from [Releases](https://github.com/MuhammadUsmanGM/OpsForge/releases)
 
 **Via Docker:**
 ```bash
-docker run --rm ghcr.io/user/devtool:latest --help
+docker run --rm ghcr.io/muhammadusmangm/opsforge:latest --help
 ```
 
 ### Usage
@@ -466,7 +462,7 @@ scrape_configs:
 
 ## Architecture
 
-**Command registration:** Each command file uses an `init()` function to call `cmd.Register()`, passing a `Command` struct. The main package imports commands with a blank identifier (`_ "devtool/internal/commands"`), triggering registration at startup. Adding new commands requires zero boilerplate in `main.go`.
+**Command registration:** Each command file uses an `init()` function to call `cmd.Register()`, passing a `Command` struct. The main package imports commands with a blank identifier (`_ "github.com/MuhammadUsmanGM/OpsForge/internal/commands"`), triggering registration at startup. Adding new commands requires zero boilerplate in `main.go`.
 
 **Concurrency model:** CPU-bound and I/O-bound work uses goroutines with bounded concurrency. `port-scan` uses a semaphore channel to limit active connections. `load-test` uses a fixed worker pool consuming jobs from a shared channel. Both collect results via channels and `sync.WaitGroup` for clean shutdown.
 

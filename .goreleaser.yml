@@ -17,8 +17,8 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X devtool/internal/commands.Version={{.Version}}
-      - -X devtool/internal/commands.BuildTime={{.Date}}
+      - -X github.com/MuhammadUsmanGM/OpsForge/internal/commands.Version={{.Version}}
+      - -X github.com/MuhammadUsmanGM/OpsForge/internal/commands.BuildTime={{.Date}}
     main: .
     binary: devtool
 

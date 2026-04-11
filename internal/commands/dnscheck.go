@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"devtool/cmd"
-	"devtool/internal/config"
-	"devtool/internal/formatter"
-	"devtool/internal/terminal"
+	"github.com/MuhammadUsmanGM/OpsForge/cmd"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/config"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/formatter"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/terminal"
 )
 
 func init() {

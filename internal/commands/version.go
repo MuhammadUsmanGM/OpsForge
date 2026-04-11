@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"runtime"
 
-	"devtool/cmd"
-	"devtool/internal/terminal"
+	"github.com/MuhammadUsmanGM/OpsForge/cmd"
+	"github.com/MuhammadUsmanGM/OpsForge/internal/terminal"
 )
 
 var (
