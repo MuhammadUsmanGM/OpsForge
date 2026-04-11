@@ -64,6 +64,7 @@ func runLoadTest(args []string) error {
 	method := fs.String("method", cfg.LoadTestMethod, "HTTP method")
 	timeout := fs.Int("timeout", int(cfg.LoadTestTimeout.Seconds()), "Request timeout in seconds")
 	format := fs.String("format", cfg.OutputFormat, "Output format: table, json, yaml")
+	output := fs.String("output", "", "Output file path (e.g., results.json)")
 	quiet := fs.Bool("quiet", cfg.QuietMode, "Suppress progress output")
 
 	if err := fs.Parse(args); err != nil {
@@ -162,9 +163,23 @@ func runLoadTest(args []string) error {
 
 	switch fmtFlag {
 	case formatter.FormatJSON:
-		return formatter.Output(os.Stdout, report, formatter.FormatJSON)
+		if *output != "" {
+			if err := formatter.OutputToFile(*output, report, formatter.FormatJSON); err != nil {
+				return err
+			}
+			fmt.Printf("Results written to %s\n", *output)
+		} else {
+			return formatter.Output(os.Stdout, report, formatter.FormatJSON)
+		}
 	case formatter.FormatYAML:
-		return formatter.Output(os.Stdout, report, formatter.FormatYAML)
+		if *output != "" {
+			if err := formatter.OutputToFile(*output, report, formatter.FormatYAML); err != nil {
+				return err
+			}
+			fmt.Printf("Results written to %s\n", *output)
+		} else {
+			return formatter.Output(os.Stdout, report, formatter.FormatYAML)
+		}
 	default:
 		printLoadTestReport(report)
 	}

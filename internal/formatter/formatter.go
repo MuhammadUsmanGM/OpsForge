@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -32,7 +33,7 @@ func ParseFormat(s string) (Format, error) {
 	}
 }
 
-// Output writes data in the specified format.
+// Output writes data in the specified format to w.
 func Output(w io.Writer, data any, format Format) error {
 	switch format {
 	case FormatJSON:
@@ -44,6 +45,17 @@ func Output(w io.Writer, data any, format Format) error {
 	default:
 		return writeTable(w, data)
 	}
+}
+
+// OutputToFile writes data in the specified format to a file.
+func OutputToFile(path string, data any, format Format) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("creating output file: %w", err)
+	}
+	defer f.Close()
+
+	return Output(f, data, format)
 }
 
 func writeJSON(w io.Writer, data any) error {

@@ -16,17 +16,21 @@
 ## Features
 
 - **Zero external dependencies** -- built exclusively on Go's standard library
-- **9 CLI commands** -- HTTP testing, load testing, monitoring, port scanning, SSL cert checking, DNS propagation, Docker health
+- **10 CLI commands** -- HTTP testing, load testing, monitoring, port scanning, SSL cert checking, DNS propagation, Docker health, REST API server
 - **Go concurrency** -- goroutines, channels, worker pools, and semaphores for parallel operations
 - **Colored terminal output** -- ANSI color codes with auto-detection and `NO_COLOR` support
 - **Multiple output formats** -- `--format json|yaml|table` on all commands for scripting
+- **File export** -- `--output results.json` to write results directly to files
 - **Progress bars** -- real-time progress indicators for long-running operations
 - **Configuration file** -- JSON config for customizing defaults per-user
 - **Shell completion** -- bash, zsh, fish support via `devtool completion <shell>`
+- **Built-in HTTP server** -- `devtool serve` exposes all tools as REST API with CORS
+- **Prometheus metrics** -- `/metrics` endpoint with native exposition format
+- **Plugin system** -- discover and execute external commands from PATH (`devtool-*`)
 - **Structured results** -- machine-readable JSON output for CI/CD pipelines
 - **Cross-platform** -- Linux, macOS, Windows with pre-built binaries
 - **Docker ready** -- multi-stage build, minimal scratch image
-- **Comprehensive tests** -- table-driven tests, edge cases, 80%+ coverage
+- **Comprehensive tests** -- table-driven tests, edge cases, 70%+ coverage
 
 ---
 
@@ -67,6 +71,7 @@ Commands:
   load-test       Run HTTP load tests against a URL
   monitor         Continuously monitor a website's availability
   port-scan       Scan TCP ports on a host
+  serve           Start HTTP server exposing DevTool commands as REST API
   version         Show version information
 
 Use "devtool <command> --help" for more information about a command.
@@ -266,6 +271,53 @@ devtool docker-health
 
 ---
 
+### `serve` _(NEW)_
+
+Start an HTTP server that exposes all DevTool commands as REST API endpoints. Includes built-in Prometheus metrics and CORS support.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-host` | `127.0.0.1` | Host to bind to |
+| `-port` | `8080` | Port to listen on |
+| `-metrics` | `true` | Enable `/metrics` endpoint |
+| `-cors` | `false` | Enable CORS headers |
+
+**Example:**
+
+```bash
+devtool serve --port 8080 --cors
+```
+
+**API Endpoints:**
+
+```
+GET  /                    - API information
+GET  /api/v1/health       - Health check
+GET  /api/v1/status       - Server status
+POST /api/v1/http-test    - HTTP request testing
+POST /api/v1/load-test    - Load testing
+POST /api/v1/port-scan    - Port scanning
+GET  /api/v1/cert-expiry?host=example.com&port=443 - SSL cert check
+GET  /api/v1/dns-check?domain=example.com            - DNS lookup
+GET  /metrics             - Prometheus metrics
+```
+
+**Example usage:**
+
+```bash
+# Test an endpoint
+curl -X POST http://localhost:8080/api/v1/http-test \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "method": "GET"}'
+
+# Get Prometheus metrics
+curl http://localhost:8080/metrics
+```
+
+---
+
 ### `completion`
 
 Generate shell completion scripts for bash, zsh, or fish.
@@ -317,6 +369,67 @@ Command-line flags always override config file values.
 
 ---
 
+## File Export
+
+All commands support the `--output` flag to write results directly to files:
+
+```bash
+# Export load test results as JSON
+devtool load-test -n 100 -format json --output results.json https://example.com
+
+# Export port scan as YAML
+devtool port-scan -format yaml --output scan.yaml 192.168.1.1
+```
+
+---
+
+## Plugin System
+
+DevTool supports external plugins discovered from PATH. Any executable named `devtool-<command>` is automatically discovered:
+
+```bash
+# Create a plugin
+cat > /usr/local/bin/devtool-mytool << 'EOF'
+#!/bin/bash
+echo "My custom DevTool plugin"
+echo "v1.0.0"
+EOF
+chmod +x /usr/local/bin/devtool-mytool
+
+# Plugin is automatically available
+devtool mytool
+```
+
+Plugins receive `DEVTOOL_PLUGIN=true` environment variable when executed.
+
+---
+
+## Prometheus Metrics
+
+When running `devtool serve`, Prometheus metrics are available at `/metrics`:
+
+```
+# HELP devtool_uptime_seconds Time since process started
+# TYPE devtool_uptime_seconds gauge
+devtool_uptime_seconds 1234.56
+
+# HELP devtool_http_test_duration HTTP test request duration
+# TYPE devtool_http_test_duration summary
+devtool_http_test_duration_sum{url="https://example.com",status="200"} 150
+devtool_http_test_duration_count{url="https://example.com",status="200"} 1
+```
+
+Scrape with Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: 'devtool'
+    static_configs:
+      - targets: ['localhost:8080']
+```
+
+---
+
 ## Project Structure
 
 ```
@@ -334,11 +447,14 @@ Command-line flags always override config file values.
 │   │   ├── completion.go           # completion command
 │   │   ├── certexpiry.go           # cert-expiry command
 │   │   ├── dnscheck.go             # dns-check command
-│   │   └── dockerhealth.go         # docker-health command
+│   │   ├── dockerhealth.go         # docker-health command
+│   │   └── serve.go                # serve command (REST API server)
 │   ├── terminal/                   # Colored terminal output
 │   ├── formatter/                  # JSON/YAML/Table output formatting
 │   ├── progress/                   # Progress bars and spinners
 │   ├── config/                     # Configuration file loading
+│   ├── metrics/                    # Prometheus metrics and execution tracking
+│   ├── plugin/                     # External plugin discovery and execution
 │   └── logger/                     # Structured logging
 ├── .github/workflows/ci.yml        # GitHub Actions CI
 ├── Dockerfile                      # Multi-stage Docker build
@@ -354,7 +470,13 @@ Command-line flags always override config file values.
 
 **Concurrency model:** CPU-bound and I/O-bound work uses goroutines with bounded concurrency. `port-scan` uses a semaphore channel to limit active connections. `load-test` uses a fixed worker pool consuming jobs from a shared channel. Both collect results via channels and `sync.WaitGroup` for clean shutdown.
 
-**Output pipeline:** All commands support `--format json|yaml|table`. Results are structured as Go structs with JSON tags, then serialized by the `formatter` package. This enables piping results to `jq`, `yq`, or other tools in CI/CD pipelines.
+**Output pipeline:** All commands support `--format json|yaml|table` and `--output <file>`. Results are structured as Go structs with JSON tags, then serialized by the `formatter` package. This enables piping results to `jq`, `yq`, or other tools in CI/CD pipelines.
+
+**REST API server:** `devtool serve` starts an HTTP server with routes for each tool. Includes request tracking, Prometheus metrics, CORS middleware, and graceful shutdown. All endpoints return JSON for easy integration.
+
+**Plugin system:** External commands named `devtool-*` in PATH are automatically discovered and registered. Plugins are executed as subprocesses with `DEVTOOL_PLUGIN=true` environment variable for detection.
+
+**Metrics:** The `metrics` package provides a Prometheus-compatible metrics registry with counters, gauges, and summaries. The `/metrics` endpoint exposes metrics in the official Prometheus exposition format.
 
 ---
 
