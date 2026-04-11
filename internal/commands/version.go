@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"devtool/cmd"
+	"devtool/internal/terminal"
 )
 
 var (
@@ -22,11 +23,15 @@ func init() {
 }
 
 func runVersion(args []string) error {
-	fmt.Printf("devtool v%s\n", Version)
-	fmt.Printf("Go:      %s\n", runtime.Version())
-	fmt.Printf("OS/Arch: %s/%s\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Println(terminal.Bold("DevTool - DevOps CLI Toolkit"))
+	fmt.Println()
+	fmt.Printf("  Version:  %s\n", terminal.Success(fmt.Sprintf("v%s", Version)))
+	fmt.Printf("  Go:       %s\n", runtime.Version())
+	fmt.Printf("  OS/Arch:  %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	if BuildTime != "unknown" {
-		fmt.Printf("Built:   %s\n", BuildTime)
+		fmt.Printf("  Built:    %s\n", BuildTime)
 	}
+	fmt.Println()
+	fmt.Printf("  Commands: %d registered\n", cmd.CommandCount())
 	return nil
 }

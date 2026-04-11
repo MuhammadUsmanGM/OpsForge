@@ -1,0 +1,42 @@
+# Build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+devtool
+devtool.exe
+
+# Test binaries
+*_test
+*_test.exe
+
+# Git
+.git
+.gitignore
+.gitmodules
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation (not needed in container)
+*.md
+
+# CI/CD
+.github/
+.claude/
+
+# GoReleaser
+.goreleaser.yml
+
+# Docker (don't copy self)
+Dockerfile
+.dockerignore

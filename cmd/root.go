@@ -66,3 +66,8 @@ func printHelp() {
 	fmt.Println()
 	fmt.Println("Use \"devtool <command> --help\" for more information about a command.")
 }
+
+// CommandCount returns the number of registered commands.
+func CommandCount() int {
+	return len(commands)
+}

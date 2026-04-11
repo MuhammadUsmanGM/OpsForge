@@ -5,12 +5,19 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"devtool/cmd"
+	"devtool/internal/config"
+	"devtool/internal/formatter"
 	"devtool/internal/logger"
+	"devtool/internal/terminal"
 )
+
+// stdout is a variable for testability of stdout redirection
+var stdout io.Writer = os.Stdout
 
 func init() {
 	cmd.Register(&cmd.Command{
@@ -19,6 +26,18 @@ func init() {
 		Usage:       "devtool http-test [flags] <url>",
 		Run:         runHTTPTest,
 	})
+}
+
+// HTTPTestResult holds the structured result of an HTTP test.
+type HTTPTestResult struct {
+	URL          string            `json:"url"`
+	Method       string            `json:"method"`
+	StatusCode   int               `json:"status_code"`
+	Status       string            `json:"status"`
+	ResponseTime string            `json:"response_time_ms"`
+	Headers      map[string]string `json:"headers"`
+	Body         string            `json:"body"`
+	BodyLength   int               `json:"body_length"`
 }
 
 type headerList []string
@@ -30,10 +49,13 @@ func (h *headerList) Set(val string) error {
 }
 
 func runHTTPTest(args []string) error {
+	cfg, _ := config.Load()
+
 	fs := flag.NewFlagSet("http-test", flag.ContinueOnError)
-	method := fs.String("method", "GET", "HTTP method")
+	method := fs.String("method", cfg.HTTPMethod, "HTTP method")
 	body := fs.String("body", "", "Request body")
-	timeout := fs.Int("timeout", 10, "Timeout in seconds")
+	timeout := fs.Int("timeout", int(cfg.HTTPTimeout.Seconds()), "Timeout in seconds")
+	format := fs.String("format", cfg.OutputFormat, "Output format: table, json, yaml")
 	var headers headerList
 	fs.Var(&headers, "header", "Header in key:value format (repeatable)")
 
@@ -42,7 +64,7 @@ func runHTTPTest(args []string) error {
 	}
 
 	if fs.NArg() < 1 {
-		return fmt.Errorf("usage: %s", "devtool http-test [flags] <url>")
+		return fmt.Errorf("URL is required\nUsage: %s", "devtool http-test [flags] <url>")
 	}
 	url := fs.Arg(0)
 
@@ -76,18 +98,6 @@ func runHTTPTest(args []string) error {
 	}
 	defer resp.Body.Close()
 
-	fmt.Printf("Status:        %s\n", resp.Status)
-	fmt.Printf("Response Time: %s\n", elapsed.Round(time.Millisecond))
-	fmt.Println()
-
-	fmt.Println("Response Headers:")
-	for k, vals := range resp.Header {
-		for _, v := range vals {
-			fmt.Printf("  %s: %s\n", k, v)
-		}
-	}
-	fmt.Println()
-
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		logger.Error("failed to read body", "error", err)
@@ -95,11 +105,72 @@ func runHTTPTest(args []string) error {
 	}
 
 	bodyStr := string(data)
-	if len(bodyStr) > 500 {
-		bodyStr = bodyStr[:500] + "\n... (truncated)"
+	truncated := false
+	if len(bodyStr) > 2000 {
+		bodyStr = bodyStr[:2000]
+		truncated = true
 	}
-	fmt.Println("Body:")
-	fmt.Println(bodyStr)
+
+	result := HTTPTestResult{
+		URL:          url,
+		Method:       *method,
+		StatusCode:   resp.StatusCode,
+		Status:       resp.Status,
+		ResponseTime: elapsed.Round(time.Millisecond).String(),
+		Headers:      make(map[string]string),
+		Body:         bodyStr,
+		BodyLength:   len(data),
+	}
+
+	// Flatten headers
+	for k, vals := range resp.Header {
+		result.Headers[k] = strings.Join(vals, ", ")
+	}
+
+	// Output based on format
+	fmtFlag, err := formatter.ParseFormat(*format)
+	if err != nil {
+		return err
+	}
+
+	switch fmtFlag {
+	case formatter.FormatJSON:
+		return formatter.Output(os.Stdout, result, formatter.FormatJSON)
+	case formatter.FormatYAML:
+		return formatter.Output(os.Stdout, result, formatter.FormatYAML)
+	default:
+		printHTTPResult(result, elapsed, truncated)
+	}
 
 	return nil
+}
+
+func printHTTPResult(result HTTPTestResult, elapsed time.Duration, truncated bool) {
+	terminal.Header("HTTP Response")
+
+	// Status line with color
+	statusColor := terminal.StatusCodeColor(result.StatusCode)
+	fmt.Printf("  Status:        %s%s%s\n", statusColor, result.Status, terminal.Reset)
+
+	ms := float64(elapsed.Milliseconds())
+	durationColor := terminal.DurationColor(ms)
+	fmt.Printf("  Response Time: %s%s%s\n", durationColor, result.ResponseTime, terminal.Reset)
+	fmt.Printf("  Body Size:     %d bytes\n", result.BodyLength)
+	fmt.Println()
+
+	// Headers
+	fmt.Println(terminal.Bold("Response Headers:"))
+	for k, v := range result.Headers {
+		fmt.Printf("  %s: %s\n", k, v)
+	}
+	fmt.Println()
+
+	// Body
+	fmt.Println(terminal.Bold("Body:"))
+	if truncated {
+		fmt.Println(result.Body)
+		fmt.Println(terminal.Dim("... (truncated, showing first 2000 chars)"))
+	} else {
+		fmt.Println(result.Body)
+	}
 }

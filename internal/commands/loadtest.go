@@ -4,12 +4,17 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
 	"sync"
 	"time"
 
 	"devtool/cmd"
+	"devtool/internal/config"
+	"devtool/internal/formatter"
 	"devtool/internal/logger"
+	"devtool/internal/progress"
+	"devtool/internal/terminal"
 )
 
 func init() {
@@ -21,18 +26,45 @@ func init() {
 	})
 }
 
-type result struct {
-	StatusCode   int
-	Duration     time.Duration
-	Success      bool
+type loadResult struct {
+	StatusCode   int           `json:"status_code"`
+	Duration     time.Duration `json:"duration_ms"`
+	Success      bool          `json:"success"`
+}
+
+// LoadTestReport holds the structured load test report.
+type LoadTestReport struct {
+	URL             string            `json:"url"`
+	Method          string            `json:"method"`
+	TotalRequests   int               `json:"total_requests"`
+	Successful      int               `json:"successful"`
+	Failed          int               `json:"failed"`
+	TotalTime       string            `json:"total_time_ms"`
+	RequestsPerSec  float64           `json:"requests_per_sec"`
+	ResponseTimes   ResponseTimeStats `json:"response_times"`
+	StatusCodes     map[string]int    `json:"status_code_distribution"`
+}
+
+// ResponseTimeStats holds response time statistics.
+type ResponseTimeStats struct {
+	Min    string `json:"min_ms"`
+	Max    string `json:"max_ms"`
+	Avg    string `json:"avg_ms"`
+	Median string `json:"median_ms"`
+	P95    string `json:"p95_ms"`
+	P99    string `json:"p99_ms"`
 }
 
 func runLoadTest(args []string) error {
+	cfg, _ := config.Load()
+
 	fs := flag.NewFlagSet("load-test", flag.ContinueOnError)
-	n := fs.Int("n", 100, "Total number of requests")
-	c := fs.Int("c", 10, "Number of concurrent workers")
-	method := fs.String("method", "GET", "HTTP method")
-	timeout := fs.Int("timeout", 10, "Request timeout in seconds")
+	n := fs.Int("n", cfg.LoadTestRequests, "Total number of requests")
+	c := fs.Int("c", cfg.LoadTestConcurrency, "Number of concurrent workers")
+	method := fs.String("method", cfg.LoadTestMethod, "HTTP method")
+	timeout := fs.Int("timeout", int(cfg.LoadTestTimeout.Seconds()), "Request timeout in seconds")
+	format := fs.String("format", cfg.OutputFormat, "Output format: table, json, yaml")
+	quiet := fs.Bool("quiet", cfg.QuietMode, "Suppress progress output")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -50,9 +82,16 @@ func runLoadTest(args []string) error {
 	}
 
 	jobs := make(chan int, *n)
-	results := make(chan result, *n)
+	results := make(chan loadResult, *n)
 
 	start := time.Now()
+
+	// Progress bar
+	var pb *progress.ProgressBar
+	if !*quiet {
+		pb = progress.New(int64(*n), "Load Test").WithSuffix(fmt.Sprintf("→ %s", url))
+		pb.Start()
+	}
 
 	var wg sync.WaitGroup
 	for i := 0; i < *c; i++ {
@@ -63,20 +102,29 @@ func runLoadTest(args []string) error {
 				reqStart := time.Now()
 				req, err := http.NewRequest(*method, url, nil)
 				if err != nil {
-					results <- result{Success: false, Duration: time.Since(reqStart)}
+					results <- loadResult{Success: false, Duration: time.Since(reqStart)}
+					if pb != nil {
+						pb.Increment(1)
+					}
 					continue
 				}
 				resp, err := client.Do(req)
 				duration := time.Since(reqStart)
 				if err != nil {
-					results <- result{Success: false, Duration: duration}
+					results <- loadResult{Success: false, Duration: duration}
+					if pb != nil {
+						pb.Increment(1)
+					}
 					continue
 				}
 				resp.Body.Close()
-				results <- result{
+				results <- loadResult{
 					StatusCode: resp.StatusCode,
 					Duration:   duration,
 					Success:    true,
+				}
+				if pb != nil {
+					pb.Increment(1)
 				}
 			}
 		}()
@@ -92,23 +140,40 @@ func runLoadTest(args []string) error {
 		close(results)
 	}()
 
-	var allResults []result
+	var allResults []loadResult
 	for r := range results {
 		allResults = append(allResults, r)
 	}
 
+	if pb != nil {
+		pb.Finish()
+	}
+
 	totalTime := time.Since(start)
-	printReport(allResults, totalTime)
+
+	// Build report
+	report := buildLoadTestReport(allResults, totalTime, url, *method)
+
+	// Output based on format
+	fmtFlag, err := formatter.ParseFormat(*format)
+	if err != nil {
+		return err
+	}
+
+	switch fmtFlag {
+	case formatter.FormatJSON:
+		return formatter.Output(os.Stdout, report, formatter.FormatJSON)
+	case formatter.FormatYAML:
+		return formatter.Output(os.Stdout, report, formatter.FormatYAML)
+	default:
+		printLoadTestReport(report)
+	}
+
 	return nil
 }
 
-func printReport(results []result, totalTime time.Duration) {
+func buildLoadTestReport(results []loadResult, totalTime time.Duration, url, method string) LoadTestReport {
 	total := len(results)
-	if total == 0 {
-		logger.Warn("No results to report")
-		return
-	}
-
 	var successful, failed int
 	statusCodes := make(map[int]int)
 	var durations []time.Duration
@@ -127,12 +192,16 @@ func printReport(results []result, totalTime time.Duration) {
 		return durations[i] < durations[j]
 	})
 
-	fmt.Println("\n--- Load Test Results ---")
-	fmt.Printf("Total requests:    %d\n", total)
-	fmt.Printf("Successful:        %d\n", successful)
-	fmt.Printf("Failed:            %d\n", failed)
-	fmt.Printf("Total time:        %s\n", totalTime.Round(time.Millisecond))
-	fmt.Printf("Requests/sec:      %.2f\n", float64(total)/totalTime.Seconds())
+	report := LoadTestReport{
+		URL:            url,
+		Method:         method,
+		TotalRequests:  total,
+		Successful:     successful,
+		Failed:         failed,
+		TotalTime:      totalTime.Round(time.Millisecond).String(),
+		RequestsPerSec: float64(total) / totalTime.Seconds(),
+		StatusCodes:    make(map[string]int),
+	}
 
 	if len(durations) > 0 {
 		var sum time.Duration
@@ -141,23 +210,65 @@ func printReport(results []result, totalTime time.Duration) {
 		}
 		avg := sum / time.Duration(len(durations))
 
-		fmt.Println("\nResponse Times:")
-		fmt.Printf("  Min:    %s\n", durations[0].Round(time.Millisecond))
-		fmt.Printf("  Max:    %s\n", durations[len(durations)-1].Round(time.Millisecond))
-		fmt.Printf("  Avg:    %s\n", avg.Round(time.Millisecond))
-		fmt.Printf("  Median: %s\n", percentile(durations, 50).Round(time.Millisecond))
-		fmt.Printf("  P95:    %s\n", percentile(durations, 95).Round(time.Millisecond))
-		fmt.Printf("  P99:    %s\n", percentile(durations, 99).Round(time.Millisecond))
+		report.ResponseTimes = ResponseTimeStats{
+			Min:    durations[0].Round(time.Millisecond).String(),
+			Max:    durations[len(durations)-1].Round(time.Millisecond).String(),
+			Avg:    avg.Round(time.Millisecond).String(),
+			Median: percentile(durations, 50).Round(time.Millisecond).String(),
+			P95:    percentile(durations, 95).Round(time.Millisecond).String(),
+			P99:    percentile(durations, 99).Round(time.Millisecond).String(),
+		}
 	}
 
-	fmt.Println("\nStatus Code Distribution:")
-	codes := make([]int, 0, len(statusCodes))
-	for code := range statusCodes {
+	// Status codes as strings for JSON
+	for code, count := range statusCodes {
+		report.StatusCodes[fmt.Sprintf("%d", code)] = count
+	}
+
+	return report
+}
+
+func printLoadTestReport(report LoadTestReport) {
+	terminal.Header("Load Test Results")
+
+	fmt.Printf("  Target:         %s (%s)\n", report.URL, report.Method)
+	fmt.Printf("  Total Requests: %d\n", report.TotalRequests)
+
+	// Success/failure with colors
+	var successColor, failColor string
+	if report.Failed == 0 {
+		successColor = terminal.Success(fmt.Sprintf("%d", report.Successful))
+		failColor = terminal.Dim(fmt.Sprintf("%d", report.Failed))
+	} else {
+		successColor = terminal.Success(fmt.Sprintf("%d", report.Successful))
+		failColor = terminal.Error(fmt.Sprintf("%d", report.Failed))
+	}
+	fmt.Printf("  Successful:     %s\n", successColor)
+	fmt.Printf("  Failed:         %s\n", failColor)
+	fmt.Printf("  Total Time:     %s\n", report.TotalTime)
+	fmt.Printf("  Requests/sec:   %.2f\n", report.RequestsPerSec)
+	fmt.Println()
+
+	// Response times
+	fmt.Println(terminal.Bold("Response Times:"))
+	fmt.Printf("  Min:    %s\n", report.ResponseTimes.Min)
+	fmt.Printf("  Max:    %s\n", report.ResponseTimes.Max)
+	fmt.Printf("  Avg:    %s\n", report.ResponseTimes.Avg)
+	fmt.Printf("  Median: %s\n", report.ResponseTimes.Median)
+	fmt.Printf("  P95:    %s\n", report.ResponseTimes.P95)
+	fmt.Printf("  P99:    %s\n", report.ResponseTimes.P99)
+	fmt.Println()
+
+	// Status code distribution
+	fmt.Println(terminal.Bold("Status Code Distribution:"))
+	codes := make([]string, 0, len(report.StatusCodes))
+	for code := range report.StatusCodes {
 		codes = append(codes, code)
 	}
-	sort.Ints(codes)
+	sort.Strings(codes)
 	for _, code := range codes {
-		fmt.Printf("  [%d] %d responses\n", code, statusCodes[code])
+		count := report.StatusCodes[code]
+		fmt.Printf("  [%s] %d responses\n", code, count)
 	}
 }
 

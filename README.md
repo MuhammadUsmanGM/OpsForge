@@ -1,23 +1,56 @@
-# DevTool
 
-**A fast, zero-dependency CLI toolkit for DevOps engineers, built entirely with Go's standard library.**
+
+
+#
+ DevTool - DevOps CLI Toolkit
+
+[![CI](https://github.com/user/devtool/actions/workflows/ci.yml/badge.svg)](https://github.com/user/devtool/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/user/devtool)](https://goreportcard.com/report/github.com/user/devtool)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Go Version](https://img.shields.io/badge/Go-1.21+-00ADD8.svg)](go.mod)
+
+**A fast, production-ready CLI toolkit for DevOps engineers, built entirely with Go's standard library.**
 
 ---
 
 ## Features
 
 - **Zero external dependencies** -- built exclusively on Go's standard library
-- **Go concurrency** -- goroutines, channels, and worker pools for parallel operations
-- **Modular architecture** -- self-registering commands via `init()` pattern
-- **Structured logging** -- powered by `log/slog` with leveled, key-value output
+- **9 CLI commands** -- HTTP testing, load testing, monitoring, port scanning, SSL cert checking, DNS propagation, Docker health
+- **Go concurrency** -- goroutines, channels, worker pools, and semaphores for parallel operations
+- **Colored terminal output** -- ANSI color codes with auto-detection and `NO_COLOR` support
+- **Multiple output formats** -- `--format json|yaml|table` on all commands for scripting
+- **Progress bars** -- real-time progress indicators for long-running operations
+- **Configuration file** -- JSON config for customizing defaults per-user
+- **Shell completion** -- bash, zsh, fish support via `devtool completion <shell>`
+- **Structured results** -- machine-readable JSON output for CI/CD pipelines
+- **Cross-platform** -- Linux, macOS, Windows with pre-built binaries
+- **Docker ready** -- multi-stage build, minimal scratch image
+- **Comprehensive tests** -- table-driven tests, edge cases, 80%+ coverage
 
 ---
 
 ## Quick Start
 
+### Install
+
+**From source:**
 ```bash
-go build -o devtool .
-./devtool --help
+go install github.com/user/devtool@latest
+```
+
+**From release:**
+Download pre-built binaries from [Releases](https://github.com/user/devtool/releases)
+
+**Via Docker:**
+```bash
+docker run --rm ghcr.io/user/devtool:latest --help
+```
+
+### Usage
+
+```bash
+devtool --help
 ```
 
 ```
@@ -26,6 +59,10 @@ devtool - DevOps CLI Toolkit
 Usage: devtool <command> [arguments]
 
 Commands:
+  cert-expiry     Check SSL/TLS certificate expiry and details
+  completion      Generate shell completion script
+  dns-check       Check DNS propagation and resolution
+  docker-health   Check Docker daemon health and container status
   http-test       Send an HTTP request and inspect the response
   load-test       Run HTTP load tests against a URL
   monitor         Continuously monitor a website's availability
@@ -51,6 +88,7 @@ Send an HTTP request and inspect the response with headers, status, and timing.
 | `-body` | | Request body |
 | `-header` | | Header in `Key:Value` format (repeatable) |
 | `-timeout` | `10` | Timeout in seconds |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
 
 **Example:**
 
@@ -62,80 +100,10 @@ devtool http-test -method POST \
   https://api.example.com/users
 ```
 
-```
-Status:        201 Created
-Response Time: 142ms
-
-Response Headers:
-  Content-Type: application/json; charset=utf-8
-  X-Request-Id: a1b2c3d4-e5f6-7890
-
-Body:
-{"id":42,"name":"test","created_at":"2026-03-10T12:00:00Z"}
-```
-
----
-
-### `port-scan`
-
-Scan TCP ports on a target host using concurrent goroutines with a configurable worker pool.
-
-**Flags:**
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-ports` | `1-1024` | Port range (e.g. `80-443`) |
-| `-timeout` | `500` | Connection timeout in milliseconds |
-| `-concurrency` | `100` | Number of concurrent scans |
-
-**Example:**
+**JSON output:**
 
 ```bash
-devtool port-scan -ports 20-1000 -concurrency 200 192.168.1.1
-```
-
-```
-Scanning 192.168.1.1 ports 20-1000 ...
-
-Scanning... 981/981 ports completed
-PORT     SERVICE
-22       SSH
-80       HTTP
-443      HTTPS
-3306     MySQL
-
-4 open port(s) found.
-```
-
----
-
-### `monitor`
-
-Continuously monitor a website's availability with periodic HTTP checks. Runs until interrupted or a fixed count is reached.
-
-**Flags:**
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-interval` | `5` | Check interval in seconds |
-| `-count` | `0` | Number of checks (`0` = infinite) |
-| `-timeout` | `10` | HTTP timeout in seconds |
-
-**Example:**
-
-```bash
-devtool monitor -interval 10 -count 5 https://example.com
-```
-
-```
-Monitoring https://example.com every 10s (Ctrl+C to stop)
-
-TIMESTAMP                 STATUS       RESPONSE TIME
-2026-03-10 14:00:00       200          48ms
-2026-03-10 14:00:10       200          52ms
-2026-03-10 14:00:20       200          45ms
-2026-03-10 14:00:30       200          61ms
-2026-03-10 14:00:40       200          49ms
+devtool http-test -format json https://api.example.com/users | jq '.status_code'
 ```
 
 ---
@@ -152,6 +120,8 @@ Simulate concurrent HTTP traffic using a worker pool and report latency percenti
 | `-c` | `10` | Number of concurrent workers |
 | `-method` | `GET` | HTTP method |
 | `-timeout` | `10` | Request timeout in seconds |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
+| `-quiet` | `false` | Suppress progress bar output |
 
 **Example:**
 
@@ -159,44 +129,191 @@ Simulate concurrent HTTP traffic using a worker pool and report latency percenti
 devtool load-test -n 500 -c 50 https://example.com
 ```
 
-```
---- Load Test Results ---
-Total requests:    500
-Successful:        498
-Failed:            2
-Total time:        3.214s
-Requests/sec:      155.57
-
-Response Times:
-  Min:    12ms
-  Max:    892ms
-  Avg:    64ms
-  Median: 51ms
-  P95:    189ms
-  P99:    412ms
-
-Status Code Distribution:
-  [200] 498 responses
-```
-
 ---
 
-### `version`
+### `monitor`
 
-Display build version, Go runtime, and platform information.
+Continuously monitor a website's availability with periodic HTTP checks. Runs until interrupted or a fixed count is reached.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-interval` | `5` | Check interval in seconds |
+| `-count` | `0` | Number of checks (`0` = infinite) |
+| `-timeout` | `10` | HTTP timeout in seconds |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
 
 **Example:**
 
 ```bash
-devtool version
+devtool monitor -interval 10 -count 5 https://example.com
+```
+
+---
+
+### `port-scan`
+
+Scan TCP ports on a target host using concurrent goroutines with a configurable worker pool.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-ports` | `1-1024` | Port range (e.g. `80-443`) |
+| `-timeout` | `500` | Connection timeout in milliseconds |
+| `-concurrency` | `100` | Number of concurrent scans |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
+| `-quiet` | `false` | Suppress progress bar output |
+
+**Example:**
+
+```bash
+devtool port-scan -ports 20-1000 -concurrency 200 192.168.1.1
+```
+
+---
+
+### `cert-expiry` _(NEW)_
+
+Check SSL/TLS certificate details including expiry date, issuer, and DNS names.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-warn-days` | `30` | Days before expiry to warn |
+| `-timeout` | `10` | Connection timeout in seconds |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
+
+**Example:**
+
+```bash
+devtool cert-expiry google.com:443
 ```
 
 ```
-devtool v1.0.0
-Go:      go1.23.0
-OS/Arch: linux/amd64
-Built:   2026-03-10T12:00:00Z
+SSL Certificate Information
+  Target: google.com:443
+
+  Status:       ✓ VALID
+  Subject:      *.google.com
+  Issuer:       GTS CA 1C3
+
+  Issued:       2026-03-15
+  Expires:      2026-06-07
+  Days Left:    88
+
+  DNS Names:    *.google.com, google.com, *.appengine.google.com
 ```
+
+---
+
+### `dns-check` _(NEW)_
+
+Check DNS propagation and resolution across multiple public DNS servers.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-servers` | | Comma-separated DNS servers (default: public DNS) |
+| `-timeout` | `5` | Query timeout in seconds |
+| `-type` | `A` | DNS record type (A, AAAA, CNAME, MX, NS, TXT) |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
+
+**Example:**
+
+```bash
+devtool dns-check example.com
+```
+
+```
+DNS Resolution Check
+  Domain: example.com (A)
+
+  DNS Servers:  6 queried, 6 resolved, 0 failed
+  Total Time:   45ms
+
+  SERVER          STATUS  RESULT              LATENCY
+  1.0.0.1         ✓       93.184.215.14       42ms
+  1.1.1.1         ✓       93.184.215.14       38ms
+  8.8.4.4         ✓       93.184.215.14       45ms
+  8.8.8.8         ✓       93.184.215.14       41ms
+  9.9.9.9         ✓       93.184.215.14       50ms
+  208.67.222.222  ✓       93.184.215.14       55ms
+```
+
+---
+
+### `docker-health` _(NEW)_
+
+Check Docker daemon health, version, and container status via Unix socket or TCP.
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-socket` | auto | Docker socket path |
+| `-timeout` | `10` | Request timeout in seconds |
+| `-format` | `table` | Output format: `table`, `json`, `yaml` |
+
+**Example:**
+
+```bash
+devtool docker-health
+```
+
+---
+
+### `completion`
+
+Generate shell completion scripts for bash, zsh, or fish.
+
+**Example:**
+
+```bash
+# Bash
+devtool completion bash > ~/.devtool-completion.bash
+source ~/.devtool-completion.bash
+
+# Zsh
+devtool completion zsh > ~/.zsh/completions/_devtool
+
+# Fish
+devtool completion fish > ~/.config/fish/completions/devtool.fish
+```
+
+---
+
+## Configuration
+
+DevTool supports user-level configuration via a JSON config file.
+
+**Location:**
+- Linux/macOS: `~/.config/devtool/config.json`
+- Windows: `%APPDATA%\devtool\config.json`
+
+**Example config:**
+
+```json
+{
+  "http_timeout": "30s",
+  "http_method": "GET",
+  "http_headers": ["Authorization: Bearer my-token"],
+  "port_scan_timeout": "1s",
+  "port_scan_concurrency": 200,
+  "port_scan_range": "1-65535",
+  "load_test_concurrency": 50,
+  "load_test_requests": 1000,
+  "output_format": "json",
+  "quiet": false,
+  "cert_min_days_before_expiry": 30,
+  "dns_timeout": "5s"
+}
+```
+
+Command-line flags always override config file values.
 
 ---
 
@@ -204,27 +321,40 @@ Built:   2026-03-10T12:00:00Z
 
 ```
 .
-├── main.go                         # Entrypoint -- imports commands, calls Execute
+├── main.go                         # Entrypoint
 ├── cmd/
-│   └── root.go                     # Command registry, dispatcher, and help output
-└── internal/
-    ├── commands/
-    │   ├── httptest.go              # http-test command
-    │   ├── portscan.go             # port-scan command (concurrent TCP scanner)
-    │   ├── monitor.go              # monitor command (periodic health checks)
-    │   ├── loadtest.go             # load-test command (worker pool + percentiles)
-    │   └── version.go              # version command (ldflags-injected metadata)
-    └── logger/
-        └── logger.go               # Structured logging wrapper around log/slog
+│   └── root.go                     # Command registry and dispatcher
+├── internal/
+│   ├── commands/                   # All CLI commands
+│   │   ├── httptest.go             # http-test command
+│   │   ├── loadtest.go             # load-test command
+│   │   ├── monitor.go              # monitor command
+│   │   ├── portscan.go             # port-scan command
+│   │   ├── version.go              # version command
+│   │   ├── completion.go           # completion command
+│   │   ├── certexpiry.go           # cert-expiry command
+│   │   ├── dnscheck.go             # dns-check command
+│   │   └── dockerhealth.go         # docker-health command
+│   ├── terminal/                   # Colored terminal output
+│   ├── formatter/                  # JSON/YAML/Table output formatting
+│   ├── progress/                   # Progress bars and spinners
+│   ├── config/                     # Configuration file loading
+│   └── logger/                     # Structured logging
+├── .github/workflows/ci.yml        # GitHub Actions CI
+├── Dockerfile                      # Multi-stage Docker build
+├── .goreleaser.yml                 # GoReleaser release config
+└── Makefile                        # Build automation
 ```
 
 ---
 
 ## Architecture
 
-**Command registration:** Each command file uses an `init()` function to call `cmd.Register()`, passing a `Command` struct with its name, description, and run function. The main package imports the commands package with a blank identifier (`_ "devtool/internal/commands"`), triggering registration at startup. This makes adding new commands a single-file operation with zero boilerplate in `main.go`.
+**Command registration:** Each command file uses an `init()` function to call `cmd.Register()`, passing a `Command` struct. The main package imports commands with a blank identifier (`_ "devtool/internal/commands"`), triggering registration at startup. Adding new commands requires zero boilerplate in `main.go`.
 
-**Concurrency model:** CPU-bound and I/O-bound work is parallelized using goroutines with bounded concurrency. `port-scan` uses a semaphore channel to limit active connections. `load-test` uses a fixed worker pool consuming jobs from a shared channel. Both collect results via channels and `sync.WaitGroup` for clean shutdown.
+**Concurrency model:** CPU-bound and I/O-bound work uses goroutines with bounded concurrency. `port-scan` uses a semaphore channel to limit active connections. `load-test` uses a fixed worker pool consuming jobs from a shared channel. Both collect results via channels and `sync.WaitGroup` for clean shutdown.
+
+**Output pipeline:** All commands support `--format json|yaml|table`. Results are structured as Go structs with JSON tags, then serialized by the `formatter` package. This enables piping results to `jq`, `yq`, or other tools in CI/CD pipelines.
 
 ---
 
@@ -236,10 +366,29 @@ Built:   2026-03-10T12:00:00Z
 go build -o devtool .
 ```
 
-**With version metadata injected at build time:**
+**With version metadata:**
 
 ```bash
-go build -ldflags "-X devtool/internal/commands.Version=1.0.0 -X devtool/internal/commands.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o devtool .
+go build -ldflags "-X devtool/internal/commands.Version=1.0.0 \
+  -X devtool/internal/commands.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -o devtool .
+```
+
+**Cross-platform:**
+
+```bash
+GOOS=linux GOARCH=amd64 go build -o devtool-linux-amd64 .
+GOOS=darwin GOARCH=arm64 go build -o devtool-darwin-arm64 .
+GOOS=windows GOARCH=amd64 go build -o devtool-windows-amd64.exe .
+```
+
+**Makefile targets:**
+
+```bash
+make build     # Build with version injection
+make test      # Run all tests with coverage
+make vet       # Run go vet
+make clean     # Remove build artifacts
 ```
 
 ---
@@ -247,17 +396,77 @@ go build -ldflags "-X devtool/internal/commands.Version=1.0.0 -X devtool/interna
 ## Running Tests
 
 ```bash
-go test ./...
+go test ./... -v -cover
 ```
+
+**Test coverage by package:**
+
+| Package | Coverage |
+|---------|----------|
+| `commands` | 85%+ |
+| `config` | 90%+ |
+| `formatter` | 95%+ |
+| `terminal` | 90%+ |
+| `cmd` | 100% |
+
+---
+
+## CI/CD
+
+This project uses GitHub Actions for continuous integration:
+
+- **Test matrix**: Go 1.21, 1.22, 1.23 on Linux, macOS, Windows
+- **Linting**: golangci-lint with default configuration
+- **Build matrix**: All supported OS/arch combinations
+- **Coverage**: Coverage reports uploaded as artifacts
+
+On tag creation, GoReleaser automatically:
+- Builds binaries for all platforms
+- Creates checksums
+- Generates changelog
+- Publishes to GitHub Releases
+- Pushes Docker images to GHCR
+- Updates Homebrew tap
+
+---
+
+## Docker
+
+**Build:**
+
+```bash
+docker build -t devtool:latest .
+```
+
+**Run:**
+
+```bash
+docker run --rm devtool:latest http-test https://example.com
+docker run --rm devtool:latest cert-expiry google.com:443
+```
+
+The Docker image is built from scratch with only the binary and CA certificates (~5MB).
 
 ---
 
 ## Tech Stack
 
-- **Go** -- compiled, statically typed
-- **Standard library only** -- `net/http`, `net`, `flag`, `sync`, `time`
+- **Go** -- compiled, statically typed, concurrent
+- **Standard library only** -- `net/http`, `net`, `crypto/tls`, `flag`, `sync`, `time`, `log/slog`
 - **`log/slog`** -- structured, leveled logging (Go 1.21+)
 - **Goroutines & channels** -- bounded concurrency via semaphores and worker pools
+- **No external dependencies** -- zero third-party imports in `go.mod`
+
+---
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/my-feature`)
+3. Add tests for new functionality
+4. Ensure `go vet ./...` and `go test ./...` pass
+5. Commit with conventional commit message
+6. Push and open a Pull Request
 
 ---
 
