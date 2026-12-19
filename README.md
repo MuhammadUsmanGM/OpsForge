@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.21+-00ADD8.svg)](go.mod)
 
-**A fast, production-ready CLI toolkit for DevOps engineers, built entirely with Go's standard library.**
+**A CLI toolkit for DevOps tasks, built with Go's standard library only — no external dependencies.**
 
 ---
 
@@ -24,9 +24,9 @@
 - **Prometheus metrics** -- `/metrics` endpoint with native exposition format
 - **Plugin system** -- discover and execute external commands from PATH (`devtool-*`)
 - **Structured results** -- machine-readable JSON output for CI/CD pipelines
-- **Cross-platform** -- Linux, macOS, Windows with pre-built binaries
+- **Cross-platform** -- Linux, macOS, Windows
 - **Docker ready** -- multi-stage build, minimal scratch image
-- **Comprehensive tests** -- table-driven tests, edge cases, 70%+ coverage
+- **Tests** -- table-driven tests across the command packages
 
 ---
 
